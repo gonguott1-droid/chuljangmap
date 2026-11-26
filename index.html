@@ -1196,11 +1196,12 @@ function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i)
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),1800)}
 function isDone(f){const l=S.local.done[fid(f)];return l===undefined?f.d:l}
 
-function load(farms, label, demo){
+function load(farms, label, demo, token, exp){
   S.farms = farms.filter(f => f.n && isFinite(f.y) && isFinite(f.x) && Math.abs(f.y) <= 90 && Math.abs(f.x) <= 180);
   if (!S.farms.length) { showErr('지도에 올릴 농장이 없습니다. 농장명·위도·경도 열을 확인해 주세요.'); return; }
-  S.demo = demo; S.key = 'cm:' + hash(S.farms.map(fid).join('/'));
-  S.local = ls.get(S.key) || {done:{}, note:{}};
+  /* 완료·메모 기록은 '받은 링크 한 개'마다 따로 — 새로 만든 링크는 같은 농장이어도 빈 상태로 시작 */
+  S.demo = demo; S.key = 'cm:s:' + hash(token || S.farms.map(fid).join('/'));
+  S.local = ls.get(S.key) || {done:{}, note:{}}; S.local.exp = exp || S.local.exp || today();
   if (!demo) { ls.set('cm:last', {label}); }
   $('src').textContent = label + ' · ' + S.farms.length + '곳';
   $('startView').hidden = true; $('appView').hidden = false; $('sampleNote').hidden = !demo;
@@ -1307,7 +1308,8 @@ $('sheet').querySelector('.in').addEventListener('click', e => { if ($('sheet').
 
 /* ── 조별 암호 링크 ── */
 const today = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
-function cleanRemembered(){ try{ Object.keys(localStorage).filter(k=>k.indexOf('cm:code:')===0).forEach(k=>{ const v=ls.get(k); if(!v||!v.exp||v.exp<today()) ls.del(k); }); }catch(e){} }
+/* 기한이 지난 암호·완료 기록은 지움 (예전 방식으로 남은 기록도 정리) */
+function cleanRemembered(){ try{ Object.keys(localStorage).forEach(k=>{ if(k.indexOf('cm:code:')===0||k.indexOf('cm:s:')===0){ const v=ls.get(k); if(!v||!v.exp||v.exp<today()) ls.del(k); } else if(/^cm:[0-9a-z]+$/.test(k) && k!=='cm:last'){ ls.del(k); } }); }catch(e){} }
 let TOKEN = '';
 function fromPayload(o){
   if (!o || o.v!==1 || !Array.isArray(o.f)) throw new Error('BAD_TOKEN');
@@ -1319,7 +1321,7 @@ function errText(e){ const m=(e&&e.message)||''; if(m==='BAD_CODE') return '암�
 function tryUnlock(token, code, remember){
   return CM.open(token, code).then(o => { const r=fromPayload(o); const k='cm:code:'+hash(token);
     if (remember) ls.set(k,{code:CM.normCode(code),exp:r.exp||today()}); else ls.del(k);
-    load(r.farms, r.label, false);
+    load(r.farms, r.label, false, token, r.exp);
     const pn=$('printNote'); if (r.print) { pn.textContent='🖨 인쇄용 QR로 열었습니다 · 출장자만 사용하고, 출장 후 종이는 바로 폐기하세요 · ' + (r.exp ? r.exp.slice(5).replace('-','/') + '까지 열림' : ''); pn.hidden=false; } else { pn.hidden=true; } });
 }
 /* 인쇄용 링크: 암호문 뒤에 '9' + base32(암호) — 암호 입력 없이 바로 연다 */
