@@ -142,6 +142,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 .start strong{font-size:19px}
 .btn.main{background:var(--acc);border-color:var(--acc)}
 .codein{border:2px solid var(--acc);background:#fff;font-size:22px}
+.codepair{display:flex;align-items:center;gap:8px}.codepair .codein{flex:1;min-width:0;text-align:center}.codepair span{font:700 24px ui-monospace,Menlo,Consolas,monospace;color:var(--sub)}
 .sample{font-weight:500}
 </style>
 </head>
@@ -164,8 +165,8 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
     <form class="box" id="lockBox" hidden>
       <strong id="lockTitle">조별 출장 명단</strong>
       <p>받은 링크에 명단이 암호로 잠겨 있습니다. 링크와 따로 받은 10자리 암호를 넣어 주세요.</p>
-      <label for="code" style="font-size:14px;color:var(--sub)">암호 (예: k7RmQ-2xe9P)</label>
-      <input id="code" class="codein" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" maxlength="20">
+      <label for="code1" style="font-size:14px;color:var(--sub)">암호 (예: k7RmQ-2xe9P · 가운데 - 는 자동)</label>
+      <div class="codepair"><input id="code1" class="codein" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="20" aria-label="암호 앞 5자리"><span aria-hidden="true">-</span><input id="code2" class="codein" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="5" aria-label="암호 뒤 5자리"></div>
       <label class="chk"><input type="checkbox" id="remember" checked> 이 휴대폰에서는 다음부터 묻지 않기 (기간이 끝나면 자동으로 지움)</label>
       <button class="btn main" type="submit" id="unlock">명단 열기</button>
       <div class="err" id="lockErr" hidden></div>
@@ -1373,10 +1374,15 @@ function showLock(token){
   const saved = ls.get('cm:code:'+hash(token));
   if (saved && saved.code) { $('unlock').textContent='여는 중…'; tryUnlock(token, saved.code, true).catch(()=>{ ls.del('cm:code:'+hash(token)); $('unlock').textContent='명단 열기'; }); }
 }
-$('lockBox').addEventListener('submit', e => { e.preventDefault(); const c=$('code').value; if(CM.normCode(c).length<6){ $('lockErr').textContent='암호 10자리를 넣어 주세요.'; $('lockErr').hidden=false; return; }
+/* 암호 칸: 앞 5자리 · 뒤 5자리 (가운데 - 는 고정). 통째로 붙여넣거나 이어 쳐도 알아서 나눔 */
+function splitCode(){ const all=($('code1').value+$('code2').value).replace(/[\s\-]/g,''); $('code1').value=all.slice(0,5); $('code2').value=all.slice(5,10); return all.length; }
+$('code1').addEventListener('input', () => { const n=splitCode(); if(n>=5) $('code2').focus(); });
+$('code2').addEventListener('input', () => { $('code2').value=$('code2').value.replace(/[\s\-]/g,''); });
+$('code2').addEventListener('keydown', e => { if(e.key==='Backspace' && !$('code2').value){ e.preventDefault(); $('code1').focus(); } });
+$('lockBox').addEventListener('submit', e => { e.preventDefault(); const c=$('code1').value+$('code2').value; if(CM.normCode(c).length<6){ $('lockErr').textContent='암호 10자리를 넣어 주세요.'; $('lockErr').hidden=false; return; }
   $('unlock').disabled=true; $('unlock').textContent='여는 중…';
   tryUnlock(TOKEN, c, $('remember').checked).catch(err => { $('lockErr').textContent=errText(err); $('lockErr').hidden=false; }).finally(()=>{ $('unlock').disabled=false; $('unlock').textContent='명단 열기'; }); });
-$('pasteGo').onclick = () => { const t=CM.extract($('paste').value); if(!t){ $('pasteErr').textContent='링크에서 명단 글자를 찾지 못했습니다. 링크 전체를 복사했는지 확인해 주세요.'; $('pasteErr').hidden=false; return; } $('pasteErr').hidden=true; const pc=printCode($('paste').value); if (pc) { openPrint(t, pc); return; } showLock(t); $('code').focus(); };
+$('pasteGo').onclick = () => { const t=CM.extract($('paste').value); if(!t){ $('pasteErr').textContent='링크에서 명단 글자를 찾지 못했습니다. 링크 전체를 복사했는지 확인해 주세요.'; $('pasteErr').hidden=false; return; } $('pasteErr').hidden=true; const pc=printCode($('paste').value); if (pc) { openPrint(t, pc); return; } showLock(t); $('code1').focus(); };
 cleanRemembered();
 function readHash(cb){ try { if (window.google && google.script && google.script.url) { google.script.url.getLocation(l => cb((l && l.hash) || '')); return; } } catch (e) {} cb(location.hash || ''); }
 /* 링크의 # 뒤(잠긴 명단)를 읽은 뒤 주소창에서 지움 — 방문 기록·주소 동기화에 덜 남게. 받은 링크를 다시 누르면 다시 열림 */
